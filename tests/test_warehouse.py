@@ -159,6 +159,10 @@ BREAK = {
     "price minus discounts is the price paid": "DELETE FROM dwh.fact_item_price_adjustments",
     "order status matches its events": "UPDATE dwh.fact_orders SET order_status = 'new'",
     "finished orders stay finished": "UPDATE dwh.fact_orders SET order_status = 'out_for_delivery'",
+    "ad spend matches the source": "INSERT INTO raw_ads.daily_spend VALUES ('2026-09-03', 'X', 'X', 'SAR', 5, 1, 1, 1)",
+    "every order is in one channel": """
+        CREATE OR REPLACE VIEW dwh.order_channels AS
+        SELECT order_no, 'Direct' AS channel FROM dwh.fact_orders UNION ALL SELECT order_no, 'Other' FROM dwh.fact_orders""",
 }
 
 

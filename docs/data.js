@@ -186,11 +186,111 @@ const REPORT = {
    "returned_percent": 60.0
   }
  ],
+ "campaigns": [
+  {
+   "channel": "Direct",
+   "orders": 1052.0,
+   "sales": 483138.7,
+   "net_sales": 421555.4,
+   "product_cost": 210033.8,
+   "spend": 0.0,
+   "reported_roas": null,
+   "real_roas": null,
+   "profit": 211521.7
+  },
+  {
+   "channel": "Organic search",
+   "orders": 955.0,
+   "sales": 429874.1,
+   "net_sales": 360779.1,
+   "product_cost": 180495.0,
+   "spend": 0.0,
+   "reported_roas": null,
+   "real_roas": null,
+   "profit": 180284.1
+  },
+  {
+   "channel": "Not tracked",
+   "orders": 798.0,
+   "sales": 350818.0,
+   "net_sales": 301667.2,
+   "product_cost": 152393.9,
+   "spend": 0.0,
+   "reported_roas": null,
+   "real_roas": null,
+   "profit": 149273.3
+  },
+  {
+   "channel": "brand_search",
+   "orders": 499.0,
+   "sales": 233409.3,
+   "net_sales": 192479.3,
+   "product_cost": 96350.1,
+   "spend": 24494.0,
+   "reported_roas": 12.1,
+   "real_roas": 7.9,
+   "profit": 71635.2
+  },
+  {
+   "channel": "snap_retargeting",
+   "orders": 509.0,
+   "sales": 242175.2,
+   "net_sales": 205358.5,
+   "product_cost": 102332.9,
+   "spend": 33835.2,
+   "reported_roas": 14.1,
+   "real_roas": 6.1,
+   "profit": 69190.3
+  },
+  {
+   "channel": "shopping_home",
+   "orders": 869.0,
+   "sales": 403013.0,
+   "net_sales": 333883.7,
+   "product_cost": 164802.8,
+   "spend": 105186.3,
+   "reported_roas": 5.3,
+   "real_roas": 3.2,
+   "profit": 63894.6
+  },
+  {
+   "channel": "snap_prospecting",
+   "orders": 849.0,
+   "sales": 393096.5,
+   "net_sales": 327620.7,
+   "product_cost": 162737.3,
+   "spend": 110235.3,
+   "reported_roas": 6.2,
+   "real_roas": 3.0,
+   "profit": 54648.0
+  },
+  {
+   "channel": "tiktok_prospecting",
+   "orders": 708.0,
+   "sales": 315817.4,
+   "net_sales": 252255.9,
+   "product_cost": 126767.8,
+   "spend": 137534.5,
+   "reported_roas": 4.3,
+   "real_roas": 1.8,
+   "profit": -12046.4
+  }
+ ],
  "missing": {
   "orders": 167,
   "sales": 76896.1
  },
  "checks": [
+  {
+   "name": "ad spend matches the source",
+   "level": "error",
+   "bad_rows": 0
+  },
+  {
+   "name": "every order is in one channel",
+   "level": "error",
+   "bad_rows": 0
+  },
   {
    "name": "every raw order is in the warehouse once",
    "level": "error",
@@ -243,6 +343,21 @@ const REPORT = {
   },
   {
    "name": "orders with no status",
+   "level": "warning",
+   "bad_rows": 1
+  },
+  {
+   "name": "paid orders from a campaign with no spend",
+   "level": "warning",
+   "bad_rows": 0
+  },
+  {
+   "name": "sold products with no cost",
+   "level": "warning",
+   "bad_rows": 0
+  },
+  {
+   "name": "web purchases with no order",
    "level": "warning",
    "bad_rows": 1
   }

@@ -31,6 +31,7 @@ def build(connection):
         with connection.transaction():
             connection.execute(sql("02_staging.sql"))
             connection.execute(sql("03_load.sql"))
+            connection.execute(sql("04_marketing.sql"))
             results = run_checks(connection)
             failed = [name for name, level, bad_rows in results if level == "error" and bad_rows]
             if failed:

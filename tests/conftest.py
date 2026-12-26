@@ -8,7 +8,7 @@ import psycopg
 import pytest
 from werkzeug.serving import make_server
 
-from extract import calls, one_day, run, shipping
+from extract import calls, marketing, one_day, run, shipping
 from store.api import create_app
 
 SERVER = os.getenv("TEST_SERVER_URL", "postgresql://store:store@127.0.0.1:5440")
@@ -32,7 +32,8 @@ def test_database():
 @pytest.fixture
 def database(test_database):
     with psycopg.connect(test_database, autocommit=True) as connection:
-        connection.execute("DROP SCHEMA IF EXISTS dwh, staging, raw_shop, raw_shipping, monitoring CASCADE")
+        connection.execute(
+            "DROP SCHEMA IF EXISTS dwh, staging, raw_shop, raw_shipping, raw_web, raw_ads, raw_erp, monitoring CASCADE")
         yield connection
 
 
@@ -61,6 +62,7 @@ def connect_store(serve, monkeypatch):
         monkeypatch.setattr(one_day, "URL", f"{url}/shop/orders")
         monkeypatch.setattr(shipping, "URL", f"{url}/shipping")
         monkeypatch.setattr(shipping, "_token", None)
+        monkeypatch.setattr(marketing, "STORE", url)
         monkeypatch.setattr(calls.time, "sleep", lambda seconds: None)
         monkeypatch.setattr(run, "TODAY", TODAY)
         monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)

@@ -46,6 +46,7 @@ def read_report(connection):
             "groups": read("lost_sales_groups"),
             "payments": read("losses_by_payment"),
             "failed": read("failed_deliveries"),
+            "campaigns": read("campaigns"),
             "missing": read("missing_orders")[0],
             "checks": checks,
         }

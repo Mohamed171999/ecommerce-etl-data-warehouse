@@ -23,6 +23,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Tests
         run: python -m pytest -q
+      - name: Create the ERP database
+        run: python -m store.erp
       - name: Start the store and the webhook
         run: |
           python -m store.api > store.log 2>&1 &

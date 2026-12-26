@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS monitoring.extract_runs (
     first_day    date NOT NULL,
     last_day     date NOT NULL,
     status       text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'success', 'failed')),
-    orders_saved integer NOT NULL DEFAULT 0,
+    rows_saved integer NOT NULL DEFAULT 0,
     error        text,
     started_at   timestamptz NOT NULL DEFAULT now(),
     finished_at  timestamptz

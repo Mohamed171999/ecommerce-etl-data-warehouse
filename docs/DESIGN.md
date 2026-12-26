@@ -15,7 +15,7 @@ Shop API ------------\
 Shipping API ---------\
 Shipping webhook ------> raw -> staging -> dwh (fact, dim) -> checks -> report
 Web analytics API ----/
-Ad spend CSV --------/
+Ads reports (CSV) ---/
 ERP database -------/
 ```
 
@@ -26,8 +26,8 @@ ERP database -------/
 | Shop API | Date window on `creation_date`, `limit` and `offset` | 429 responses, failed pages |
 | Shipping API | Date window on order date, page number, 100 per page | Expired token (401) |
 | Shipping webhook | The order goes to a pending table; a worker runs every 20 minutes | Repeated and out-of-order events |
-| Web analytics API | Daily report, paged | Repeated transactions |
-| Ad spend | One CSV file a day | The same file delivered twice |
+| Web analytics API | One report a day, paged | The same purchase in more than one row, untracked orders |
+| Ads reports | One CSV report a day | The current day is not complete, two currencies, other campaign names |
 | ERP database | SQL query from a second database | Cost changes over time |
 
 ### New orders: `creation_date`
@@ -63,9 +63,9 @@ Old orders are not pulled again in bulk.
 |---|---|
 | `raw_shop` | orders, order items, price adjustments, payments, shipping addresses |
 | `raw_shipping` | orders, order items, status events, pending orders |
-| `raw_web` | item events, transactions |
+| `raw_web` | transactions |
 | `raw_ads` | daily spend |
-| `raw_erp` | products, product cost, daily stock |
+| `raw_erp` | product costs |
 
 One shop order arrives as one nested JSON document and is split into the `raw_shop` order tables.
 
@@ -83,6 +83,10 @@ Staging is a set of views that clean the raw data and apply the business rules. 
 | `dim_customers` | a customer, built from the orders | `customer_id` |
 | `dim_date` | a day | `date` |
 | `dim_city_mapping` | a city spelling | `raw_city` |
+| `dim_product_cost` | a product cost from a start date | `product_id, valid_from` |
+| `fact_web_transactions` | an online purchase and the visit that brought it | `transaction_id` |
+| `fact_ad_spend` | a campaign on one day | `date, platform, campaign` |
+| `channel_daily` | a channel on one day: sales, cost and spend | `date, channel` |
 | `daily_sales` | a day, for reports | `order_date` |
 
 Planned, with the sources that are not built yet:
@@ -90,10 +94,7 @@ Planned, with the sources that are not built yet:
 | Table | One row is | Key |
 |---|---|---|
 | `fact_web_items` | day, product, platform and device | those four columns |
-| `fact_web_transactions` | an online transaction | `transaction_id` |
-| `fact_ad_spend` | day, platform and campaign | those three columns |
 | `fact_stock_daily` | product and day | `product_id, stock_date` |
-| `dim_product_cost` | a product cost from a start date | `product_id, valid_from` |
 
 ## 4. Business rules
 
@@ -111,6 +112,12 @@ Planned, with the sources that are not built yet:
 - **Net sales.** Sales, or 0 when the order was cancelled or returned. An order still on its way counts until it is returned.
 - **Gifts.** They stay in the order but add no sales and no units sold.
 - **Discounts.** Two discounts on one line are two rows, so each promotion has its own amount. They are added up before they meet the product lines, so no line is counted twice.
+- **Channel.** Web analytics says which visit brought an order (`transaction_id` is the order number). If a purchase was reported more than once, the first visit counts. An order that analytics did not see is "Not tracked" and is not given to any campaign.
+- **Money.** Sales come from the orders, never from web analytics or an ad platform, because neither knows about returns.
+- **Campaign names.** Links and ad platforms write them differently, so both are turned into the same key.
+- **Ad spend.** Converted to riyals. A day that is pulled again replaces what was saved, because platforms correct recent days.
+- **Product cost.** The cost that was valid on the day of the order. A returned or cancelled order has no cost, because the products come back to stock.
+- **Campaign profit.** Net sales, minus product cost, minus ad spend. Delivery and payment fees are not included.
 - **Day.** Reports use the day in Riyadh. The source dates are in UTC.
 
 ## 5. Checks
@@ -125,12 +132,17 @@ Errors:
 - product lines do not add up to their order;
 - the price minus the discounts is not the price paid;
 - the order status does not match its events;
-- an order that was delivered, returned or cancelled is open again.
+- an order that was delivered, returned or cancelled is open again;
+- ad spend differs from its source, or has an unknown currency;
+- an order is in no channel, or in more than one.
 
 Warnings:
 
 - a city is not in the mapping;
 - an order has no status;
+- a product was sold and its cost is not known;
+- a paid order has a campaign with no spend;
+- web analytics has a purchase that is not in the orders;
 - a changed order has waited for more than an hour;
 - an open order has had no news for 10 days, which can mean a lost webhook event.
 
@@ -143,7 +155,8 @@ Every run and every check result is saved in the `monitoring` schema.
 3. Webhook and worker
 4. Staging, warehouse and checks
 5. Report and README
-6. Web analytics, ad spend and ERP (next)
+6. Purchases from web analytics, ad spend and product cost
+7. Product views, cart, checkout and stock (next)
 
 ## Not included
 

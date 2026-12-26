@@ -3,6 +3,8 @@
 import random
 from datetime import datetime, timedelta, timezone
 
+from store import marketing
+
 FIRST_DAY = datetime(2026, 9, 1, tzinfo=timezone.utc)
 LAST_DAY = datetime(2026, 12, 7, tzinfo=timezone.utc)
 SALE_DAYS = {f"2026-11-{day}" for day in range(24, 29)}
@@ -183,5 +185,10 @@ def build_store(seed=42, misleading_events=True):
             events[order_no] = add_misleading_events(events_rng, history) if misleading_events else history
         day += timedelta(days=1)
 
+    marketing_rng = random.Random(seed + 2)
+    days = [(FIRST_DAY + timedelta(days=n)).strftime("%Y-%m-%d") for n in range((LAST_DAY - FIRST_DAY).days + 1)]
+    web = marketing.make_web_transactions(marketing_rng, shipping_orders)
     return {"products": products, "shop_orders": shop_orders,
-            "shipping_orders": shipping_orders, "events": events}
+            "shipping_orders": shipping_orders, "events": events, "web_transactions": web,
+            "ad_reports": marketing.make_ad_reports(marketing_rng, days, SALE_DAYS, web),
+            "product_costs": marketing.make_costs(marketing_rng, products)}

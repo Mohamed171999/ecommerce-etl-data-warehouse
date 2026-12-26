@@ -1,7 +1,9 @@
-"""Pull orders into the raw layer, one day at a time, oldest first.
+"""Pull orders, web purchases and ad spend into the raw layer, one day at a time, oldest first.
 
 python -m extract.run shop                                          normal run
 python -m extract.run shipping
+python -m extract.run web
+python -m extract.run ads
 python -m extract.run shop --from 2026-11-05 --to 2026-11-05        forced update
 """
 
@@ -12,7 +14,7 @@ from pathlib import Path
 
 import psycopg
 
-from extract import one_day, save_orders, save_shipping, shipping
+from extract import marketing, one_day, save_orders, save_shipping, shipping
 from extract.alert import send_alert
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://store:store@127.0.0.1:5440/store")
@@ -22,10 +24,12 @@ FIRST_DAY = date(2026, 9, 1)  # the store's first order
 # The synthetic store's clock starts here. A real store would use date.today().
 TODAY = date.fromisoformat(os.getenv("PIPELINE_TODAY", "2026-11-30"))
 
-# For each source: the table and date that show the newest order, how to pull a day, how to save it.
+# For each source: the table and day that show how far raw goes, how to pull a day, how to save it.
 SOURCES = {
-    "shop": ("raw_shop.orders", "creation_date", one_day.pull_day, save_orders.save_orders),
-    "shipping": ("raw_shipping.orders", "order_date", shipping.pull_day, save_shipping.save_orders),
+    "shop": ("raw_shop.orders", "creation_date AT TIME ZONE 'UTC'", one_day.pull_day, save_orders.save_orders),
+    "shipping": ("raw_shipping.orders", "order_date AT TIME ZONE 'UTC'", shipping.pull_day, save_shipping.save_orders),
+    "web": ("raw_web.transactions", "date", marketing.pull_web_day, marketing.save_web),
+    "ads": ("raw_ads.daily_spend", "date", marketing.pull_ads_day, marketing.save_ads),
 }
 
 
@@ -35,9 +39,9 @@ def create_tables(connection):
 
 
 def latest_day(connection, source):
-    """The day of the newest order in raw, or None when raw is empty."""
-    table, date_column, _, _ = SOURCES[source]
-    query = f"SELECT (MAX({date_column}) AT TIME ZONE 'UTC')::date FROM {table}"
+    """The newest day in raw, or None when raw is empty."""
+    table, day, _, _ = SOURCES[source]
+    query = f"SELECT MAX({day})::date FROM {table}"
     return connection.execute(query).fetchone()[0]
 
 
@@ -63,34 +67,34 @@ def run(connection, source, forced_from=None, forced_to=None):
     first, last = choose_days(latest_day(connection, source), forced_from, forced_to)
     run_id = connection.execute(
         "INSERT INTO monitoring.extract_runs (job, first_day, last_day) VALUES (%s, %s, %s) RETURNING run_id",
-        (f"{source}_orders", first, last),
+        (source, first, last),
     ).fetchone()[0]
 
     saved, error, day = 0, None, first
     while day <= last:
         print(f"Pulling {source} {day}")
         try:
-            orders = pull_day(day)
-            save(connection, orders)
+            rows = pull_day(day)
+            save(connection, rows)
         except (RuntimeError, psycopg.Error) as problem:
             error = f"{day}: {problem}"
             break
-        saved += len(orders)
+        saved += len(rows)
         day += timedelta(days=1)
 
     connection.execute(
-        "UPDATE monitoring.extract_runs SET status = %s, orders_saved = %s, error = %s, finished_at = now() WHERE run_id = %s",
+        "UPDATE monitoring.extract_runs SET status = %s, rows_saved = %s, error = %s, finished_at = now() WHERE run_id = %s",
         ("failed" if error else "success", saved, error, run_id),
     )
     if error:
-        send_alert(f"{source} orders stopped at {error}")
+        send_alert(f"{source} stopped at {error}")
         return False
-    print(f"Done: {source}, {first} to {last}, {saved} orders saved")
+    print(f"Done: {source}, {first} to {last}, {saved} rows saved")
     return True
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Pull orders into the raw layer")
+    parser = argparse.ArgumentParser(description="Pull a source into the raw layer")
     parser.add_argument("source", choices=SOURCES)
     parser.add_argument("--from", dest="first", type=date.fromisoformat, help="first day of a forced update")
     parser.add_argument("--to", dest="last", type=date.fromisoformat, help="last day of a forced update")

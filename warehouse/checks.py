@@ -34,6 +34,20 @@ ERRORS = {
         WHERE f.order_status NOT IN ('delivered', 'returned', 'cancelled') AND EXISTS (
             SELECT 1 FROM raw_shipping.status_events e
             WHERE e.order_id = f.order_no AND e.status IN ('delivered', 'returned', 'cancelled'))""",
+    "ad spend matches the source": """
+        SELECT COUNT(*) FROM (
+            SELECT date, SUM(clicks) AS clicks, SUM(spend) FILTER (WHERE currency = 'SAR') AS sar,
+                   SUM(spend) FILTER (WHERE currency = 'USD') AS usd, BOOL_OR(currency NOT IN ('SAR', 'USD')) AS unknown
+            FROM raw_ads.daily_spend GROUP BY date
+        ) r FULL JOIN (
+            SELECT date, SUM(clicks) AS clicks, SUM(spend) AS spend FROM dwh.fact_ad_spend GROUP BY date
+        ) f USING (date)
+        WHERE r.unknown OR f.clicks IS DISTINCT FROM r.clicks
+           OR f.spend IS DISTINCT FROM COALESCE(r.sar, 0) + COALESCE(r.usd, 0) * 3.75""",
+    "every order is in one channel": """
+        SELECT COUNT(*) FROM (SELECT SUM(orders) AS orders, SUM(net_sales) AS net_sales FROM dwh.channel_daily) c,
+                             (SELECT COUNT(*) AS orders, SUM(net_sales) AS net_sales FROM dwh.fact_orders) o
+        WHERE (c.orders, c.net_sales) IS DISTINCT FROM (o.orders, o.net_sales)""",
 }
 
 # These need a look, but the numbers can be used.
@@ -43,6 +57,15 @@ WARNINGS = {
     "changed orders waiting for more than an hour": """
         SELECT COUNT(*) FROM raw_shipping.history_pending
         WHERE processed_at IS NULL AND received_at < now() - interval '1 hour'""",
+    "sold products with no cost": """
+        SELECT COUNT(DISTINCT product_id) FROM dwh.fact_order_items WHERE product_cost IS NULL""",
+    "paid orders from a campaign with no spend": """
+        SELECT COUNT(*) FROM dwh.fact_web_transactions w
+        WHERE medium IN ('cpc', 'paid_social')
+          AND NOT EXISTS (SELECT 1 FROM dwh.fact_ad_spend s WHERE s.campaign = w.campaign)""",
+    "web purchases with no order": """
+        SELECT COUNT(*) FROM dwh.fact_web_transactions w
+        WHERE NOT EXISTS (SELECT 1 FROM dwh.fact_orders o WHERE o.order_no = w.transaction_id)""",
     # Measured from the newest event, not from today, because the synthetic store has its own clock.
     "open orders with no news for 10 days": """
         SELECT COUNT(*) FROM dwh.fact_orders

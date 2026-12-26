@@ -20,7 +20,7 @@ def counts(database):
 
 
 def last_run(database):
-    query = "SELECT status, first_day, orders_saved, error FROM monitoring.extract_runs ORDER BY run_id DESC LIMIT 1"
+    query = "SELECT status, first_day, rows_saved, error FROM monitoring.extract_runs ORDER BY run_id DESC LIMIT 1"
     return database.execute(query).fetchone()
 
 

@@ -1,16 +1,19 @@
-"""Shop API and shipping API for the synthetic store.
+"""Shop, shipping, web analytics and ads APIs for the synthetic store.
 
-Both misbehave on purpose, the way real ones do:
+They misbehave on purpose, the way real ones do:
 - the shop API answers 429 (too many requests) to every 7th call;
 - the shipping token expires after one minute, then calls answer 401;
+- the ads report of the current day is not complete until the day ends;
 - /demo/fail-day makes one day fail until it is cleared.
 
 When the store's clock moves, every new status is sent to the webhook.
 Some events are sent twice and they arrive in no particular order.
 """
 
+import csv
 import hashlib
 import hmac
+import io
 import json
 import os
 import random
@@ -20,13 +23,16 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import requests
-from flask import Flask, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, request
 
 from store.generate import build_store, iso
+from store.marketing import RIYADH
 
 # Demo values for a server that runs only on this computer.
 SHOP_TOKEN = os.getenv("SHOP_TOKEN", "demo-shop-token")
 SHIPPING_REFRESH_TOKEN = os.getenv("SHIPPING_REFRESH_TOKEN", "demo-refresh-token")
+ANALYTICS_TOKEN = os.getenv("ANALYTICS_TOKEN", "demo-analytics-token")
+ADS_TOKEN = os.getenv("ADS_TOKEN", "demo-ads-token")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "demo-webhook-secret")
 
 
@@ -146,6 +152,36 @@ def create_app(token_seconds=60, busy_every=7, webhook_url=None):
              "history": [{"status": status, "date": iso(at)} for status, at in happened(number)]}
             for number in map(str, order_ids) if number in store["events"]
         ])
+
+    @app.get("/analytics/transactions")
+    def web_transactions():
+        """Purchases of one day in Riyadh, as web analytics saw them."""
+        if bearer() != ANALYTICS_TOKEN:
+            abort(401, "wrong or missing token")
+        day = iso(read_date(request.args.get("date"), "date"))[:10]
+        limit = read_number("limit", 100, 1, 100)
+        offset = read_number("offset", 0, 0, 10**9)
+        found = [{key: value for key, value in row.items() if key != "at"}
+                 for row in store["web_transactions"] if row["date"] == day and row["at"] < state["now"]]
+        return jsonify(total=len(found), rows=found[offset:offset + limit])
+
+    @app.get("/ads/report")
+    def ads_report():
+        """A CSV file with one row for each campaign on one day."""
+        if bearer() != ADS_TOKEN:
+            abort(401, "wrong or missing token")
+        day = read_date(request.args.get("date"), "date")
+        finished = min((state["now"] + RIYADH - day).total_seconds() / 86400, 1)  # part of the day that has passed
+        text = io.StringIO()
+        writer = csv.DictWriter(text, list(store["ad_reports"][0]), lineterminator="\n")
+        writer.writeheader()
+        for row in store["ad_reports"]:
+            if row["date"] == iso(day)[:10] and finished > 0:
+                writer.writerow({**row, "spend": round(row["spend"] * finished, 2),
+                                 "purchase_value": round(row["purchase_value"] * finished, 2),
+                                 "impressions": round(row["impressions"] * finished),
+                                 "clicks": round(row["clicks"] * finished)})
+        return Response(text.getvalue(), mimetype="text/csv")
 
     @app.post("/demo/fail-day")
     def fail_day():

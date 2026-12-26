@@ -65,7 +65,8 @@ CREATE TABLE IF NOT EXISTS dwh.fact_order_items (
     discount       numeric(12, 2),     -- all discounts on the line; unknown for shipping-only orders
     price_paid     numeric(12, 2),     -- after discounts, with VAT
     sales          numeric(14, 4),
-    net_sales      numeric(14, 4)
+    net_sales      numeric(14, 4),
+    product_cost   numeric(14, 4)      -- 0 when the order was cancelled or returned; empty when the cost is unknown
 );
 CREATE INDEX IF NOT EXISTS fact_order_items_order_no ON dwh.fact_order_items (order_no);
 CREATE INDEX IF NOT EXISTS fact_order_items_product_id ON dwh.fact_order_items (product_id);
@@ -79,6 +80,36 @@ CREATE TABLE IF NOT EXISTS dwh.fact_item_price_adjustments (
     amount              numeric(12, 2)
 );
 CREATE INDEX IF NOT EXISTS fact_item_price_adjustments_item_id ON dwh.fact_item_price_adjustments (item_id);
+
+-- One row is a product cost from a start date.
+CREATE TABLE IF NOT EXISTS dwh.dim_product_cost (
+    product_id text NOT NULL,
+    valid_from date NOT NULL,
+    unit_cost  numeric(12, 2) NOT NULL,   -- without VAT
+    PRIMARY KEY (product_id, valid_from)
+);
+
+-- One row is an online purchase and the visit that brought it. Money comes from fact_orders.
+CREATE TABLE IF NOT EXISTS dwh.fact_web_transactions (
+    transaction_id text PRIMARY KEY,   -- the order number
+    date           date NOT NULL,
+    device         text,
+    source         text NOT NULL,
+    medium         text NOT NULL,
+    campaign       text NOT NULL
+);
+
+-- One row is a campaign on one day.
+CREATE TABLE IF NOT EXISTS dwh.fact_ad_spend (
+    date           date NOT NULL REFERENCES dwh.dim_date,
+    platform       text NOT NULL,
+    campaign       text NOT NULL,
+    spend          numeric(14, 4),     -- in riyals
+    impressions    bigint,
+    clicks         bigint,
+    reported_sales numeric(14, 4),     -- sales that the platform says it brought, in riyals
+    PRIMARY KEY (date, platform, campaign)
+);
 
 CREATE TABLE IF NOT EXISTS monitoring.warehouse_runs (
     run_id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

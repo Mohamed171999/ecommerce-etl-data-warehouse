@@ -30,6 +30,15 @@ ON CONFLICT (order_no) DO UPDATE SET
     net_sales        = EXCLUDED.net_sales
 WHERE t.* IS DISTINCT FROM EXCLUDED.*;
 
+DELETE FROM dwh.dim_product_cost t
+WHERE NOT EXISTS (SELECT 1 FROM raw_erp.product_costs c
+                  WHERE (c.product_id, c.valid_from) = (t.product_id, t.valid_from));
+
+INSERT INTO dwh.dim_product_cost AS t
+SELECT product_id, valid_from, unit_cost FROM raw_erp.product_costs
+ON CONFLICT (product_id, valid_from) DO UPDATE SET unit_cost = EXCLUDED.unit_cost
+WHERE t.unit_cost IS DISTINCT FROM EXCLUDED.unit_cost;
+
 -- A line can disappear: it was removed from the order, or the shop's own lines
 -- arrived and replace the ones taken from the shipping system.
 DELETE FROM dwh.fact_order_items t
@@ -38,9 +47,17 @@ WHERE NOT EXISTS (SELECT 1 FROM staging.order_items i WHERE i.item_id = t.item_i
 INSERT INTO dwh.fact_order_items AS t
 SELECT i.item_id, i.order_no, i.product_id, i.is_gift, i.quantity, i.units_sold, i.price, i.discount,
        i.price_paid, i.sales,
-       CASE WHEN o.order_status IN ('cancelled', 'returned') THEN 0 ELSE i.sales END
+       CASE WHEN o.order_status IN ('cancelled', 'returned') THEN 0 ELSE i.sales END,
+       CASE WHEN o.order_status IN ('cancelled', 'returned') THEN 0 ELSE i.quantity * c.unit_cost END
 FROM staging.order_items i
 JOIN dwh.fact_orders o USING (order_no)
+LEFT JOIN LATERAL (
+    -- The cost that was valid on the day of the order.
+    SELECT unit_cost FROM dwh.dim_product_cost c
+    WHERE c.product_id = i.product_id AND c.valid_from <= o.order_date
+    ORDER BY c.valid_from DESC
+    LIMIT 1
+) c ON true
 ON CONFLICT (item_id) DO UPDATE SET
     order_no   = EXCLUDED.order_no,
     product_id = EXCLUDED.product_id,
@@ -51,7 +68,8 @@ ON CONFLICT (item_id) DO UPDATE SET
     discount   = EXCLUDED.discount,
     price_paid = EXCLUDED.price_paid,
     sales      = EXCLUDED.sales,
-    net_sales  = EXCLUDED.net_sales
+    net_sales  = EXCLUDED.net_sales,
+    product_cost = EXCLUDED.product_cost
 WHERE t.* IS DISTINCT FROM EXCLUDED.*;
 
 DELETE FROM dwh.fact_item_price_adjustments t

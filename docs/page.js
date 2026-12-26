@@ -19,7 +19,7 @@ const column = (x, y, w, h, fill, tip, extra = "") => {
   return `<path d="M${x},${y + h}V${y + r}q0,${-r} ${r},${-r}H${x + w - r}q${r},0 ${r},${r}V${y + h}Z" fill="${fill}" tabindex="0" data-tip="${tip}" ${extra}/>`;
 };
 
-const { totals, weeks, groups, payments, failed, missing, checks } = REPORT;
+const { totals, weeks, groups, payments, failed, campaigns, missing, checks } = REPORT;
 const lost = totals.cancelled + totals.returned;
 const cod = payments.find((p) => p.payment_method === "COD");
 const card = payments.find((p) => p.payment_method === "CARD");
@@ -130,6 +130,51 @@ document.querySelectorAll(".settled").forEach((note) => {
   $("c-failed").innerHTML = svg(W, H, "Share of orders returned by failed delivery attempts. The table below has the numbers.", body);
   table("t-failed", ["Failed attempts", "Payment", "Orders", "Returned"], failed.map((f) =>
     [f.failed_attempts, f.is_cod ? "COD" : "Card or wallet", whole(f.orders), percent(f.returned_percent)]));
+}
+
+// Campaign profit
+{
+  const names = { brand_search: "Google: brand search", shopping_home: "Google: shopping", snap_prospecting: "Snapchat: new customers",
+    snap_retargeting: "Snapchat: retargeting", tiktok_prospecting: "TikTok: new customers" };
+  const name = (c) => names[c.channel] || c.channel;
+  const signed = (n) => `${n < 0 ? "−" : ""}${whole(Math.abs(n))}`;
+  const ads = campaigns.filter((c) => c.spend > 0), others = campaigns.filter((c) => c.spend === 0);
+  const losers = ads.filter((c) => c.profit < 0), last = ads[ads.length - 1];
+
+  if (losers.length) {
+    // The net sales needed for each riyal of ads, so that the margin covers the ads.
+    const needed = last.net_sales / (last.net_sales - last.product_cost);
+    $("campaigns-text").textContent = `${name(last)} reports a ROAS of ${last.reported_roas.toFixed(1)}, but it lost ${money(-last.profit)}. ` +
+      `After VAT, cancelled and returned orders its real ROAS is ${last.real_roas.toFixed(1)}, and it needs ${needed.toFixed(1)} to cover the products and the ads.`;
+    $("campaigns-action").innerHTML = `<strong>What to try:</strong> lower the ${name(last)} budget for a few weeks and watch total sales, ` +
+      `not only the sales of this campaign. If total sales hold, keep the lower budget.`;
+  } else {
+    $("campaigns-text").textContent = "Every campaign covered its products and its ads.";
+  }
+  const total = campaigns.reduce((sum, c) => sum + c.orders, 0);
+  const untracked = campaigns.find((c) => c.channel === "Not tracked");
+  $("campaigns-limits").textContent = `Delivery and payment fees are not included, so the real profit is lower. ` +
+    (untracked ? `${percent((100 * untracked.orders) / total)} of orders were not tracked and are not credited to any campaign. ` : "") +
+    `Credit goes to the visit that ended in the order. That does not prove the ad caused it: brand search and retargeting reach people who may buy anyway.`;
+
+  const W = 880, row = 44, left = 200, right = 90, h = 24;
+  const low = Math.min(0, ...ads.map((c) => c.profit)), high = Math.max(...ads.map((c) => c.profit), 1);
+  const start = left + (low < 0 ? 80 : 0), x = (value) => start + ((value - low) / (high - low)) * (W - start - right);
+  const body = ads.map((c, i) => {
+    const y = i * row + 8, a = x(Math.min(0, c.profit)), b = x(Math.max(0, c.profit)), r = Math.min(4, b - a);
+    const shape = c.profit < 0
+      ? `M${b},${y}H${a + r}q${-r},0 ${-r},${r}V${y + h - r}q0,${r} ${r},${r}H${b}Z`
+      : `M${a},${y}H${b - r}q${r},0 ${r},${r}V${y + h - r}q0,${r} ${-r},${r}H${a}Z`;
+    const label = c.profit < 0 ? `x="${a - 8}" text-anchor="end"` : `x="${b + 8}"`;
+    return `<text class="strong" x="0" y="${y + 17}">${name(c)}</text>
+      <path d="${shape}" fill="var(${c.profit < 0 ? "--lost" : "--kept"})" tabindex="0" data-tip="${name(c)}\nNet sales ${money(c.net_sales)}\nProduct cost ${money(c.product_cost)}\nAds ${money(c.spend)}\nProfit ${signed(c.profit)} SAR"/>
+      <text class="strong" ${label} y="${y + 17}">${signed(c.profit)}</text>`;
+  }).join("") + `<line class="grid" x1="${x(0)}" x2="${x(0)}" y1="0" y2="${ads.length * row}"/>`;
+  $("c-campaigns").innerHTML = svg(W, ads.length * row, "Profit by campaign in riyals. The table below has the numbers.", body);
+  table("t-campaigns", ["Campaign", "Orders", "Net sales", "Product cost", "Ads", "ROAS, platform", "ROAS, real", "Profit"], ads.map((c) =>
+    [name(c), whole(c.orders), whole(c.net_sales), whole(c.product_cost), whole(c.spend), c.reported_roas.toFixed(1), c.real_roas.toFixed(1), signed(c.profit)]));
+  table("t-channels", ["Channel", "Orders", "Net sales", "Product cost", "Profit before other costs"], others.map((c) =>
+    [name(c), whole(c.orders), whole(c.net_sales), whole(c.product_cost), signed(c.profit)]));
 }
 
 $("missing-text").textContent = `${whole(missing.orders)} orders worth ${money(missing.sales)} never reached the shop's API. ` +

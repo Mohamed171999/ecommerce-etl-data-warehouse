@@ -9,6 +9,9 @@ import sys
 STEPS = [
     ("extract.run", "shop"),
     ("extract.run", "shipping"),
+    ("extract.run", "web"),
+    ("extract.run", "ads"),
+    ("extract.erp",),
     ("webhook.worker",),
     ("warehouse.build",),
     ("report.build_report",),
