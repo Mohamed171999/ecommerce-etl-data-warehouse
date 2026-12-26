@@ -1,7 +1,7 @@
 """Shipping orders, the webhook and the worker."""
 
 import json
-from datetime import date
+from datetime import date, timezone
 
 import pytest
 
@@ -36,18 +36,21 @@ def waiting(database):
     return one(database, "SELECT COUNT(*) FROM raw_shipping.history_pending WHERE processed_at IS NULL")
 
 
-def expected_status(store, moment, last_day="9999"):
-    """The newest status of each order at a moment, straight from the generated store."""
+def expected_events(store, moment, last_day="9999"):
+    """The events of each order up to a moment, straight from the generated store."""
     result = {}
     for order in store["shipping_orders"]:
-        past = [status for status, at in store["events"][order["orderId"]] if iso(at) <= moment]
+        past = {(status, iso(at)) for status, at in store["events"][order["orderId"]] if iso(at) <= moment}
         if past and order["orderDate"][:10] <= last_day:
-            result[order["orderId"]] = past[-1]
+            result[order["orderId"]] = past
     return result
 
 
-def saved_status(database):
-    return dict(database.execute("SELECT order_id, status FROM raw_shipping.current_status").fetchall())
+def saved_events(database):
+    result = {}
+    for order_id, status, at in database.execute("SELECT order_id, status, status_at FROM raw_shipping.status_events"):
+        result.setdefault(order_id, set()).add((status, iso(at.astimezone(timezone.utc))))
+    return result
 
 
 def test_shipping_has_orders_that_the_shop_does_not(database, shop, store):
@@ -65,7 +68,7 @@ def test_worker_fetches_every_new_order_once(database, shop, store):
     assert waiting(database) == one(database, "SELECT COUNT(*) FROM raw_shipping.orders")
     assert worker.process_pending(database)
     assert waiting(database) == 0
-    assert saved_status(database) == expected_status(store, "2026-11-30T12:00:00Z", "2026-09-08")
+    assert saved_events(database) == expected_events(store, "2026-11-30T12:00:00Z", "2026-09-08")
 
     # Pulling the overlap day again does not queue its orders again.
     run.run(database, "shipping")
@@ -84,15 +87,15 @@ def test_status_changes_arrive_through_the_webhook(database, webhook, serve, con
     run.run(database, "shipping")
     worker.process_pending(database)
     runs = one(database, "SELECT COUNT(*) FROM monitoring.extract_runs")
-    known = saved_status(database)
+    known = saved_events(database)
 
     answer = client.post("/demo/clock", json={"now": "2026-11-30T18:00:00Z"}).json
     assert answer["sent"] > answer["new_statuses"] > 0 and answer["not_delivered"] == 0
     assert 0 < waiting(database) <= answer["new_statuses"]  # repeated events do not repeat the order
     assert worker.process_pending(database)
 
-    expected = expected_status(store, "2026-11-30T18:00:00Z")
-    after = saved_status(database)
+    expected = expected_events(store, "2026-11-30T18:00:00Z")
+    after = saved_events(database)
     assert all(after[number] == expected[number] for number in known)
     assert any(after[number] != known[number] for number in known)
     assert one(database, "SELECT COUNT(*) FROM monitoring.extract_runs") == runs  # no order was pulled again
@@ -101,7 +104,7 @@ def test_status_changes_arrive_through_the_webhook(database, webhook, serve, con
 def test_an_event_for_an_order_not_pulled_yet_is_kept(database, webhook, shop):
     assert send(webhook.test_client()).status_code == 200
     assert worker.process_pending(database)
-    assert "100001" in saved_status(database)
+    assert "100001" in saved_events(database)
     assert one(database, "SELECT COUNT(*) FROM raw_shipping.orders") == 0
 
 

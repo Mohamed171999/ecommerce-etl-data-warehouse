@@ -27,6 +27,15 @@ SELECT *,
        ROUND(price_paid / 1.15, 4) AS sales          -- prices include 15% VAT
 FROM lines;
 
+-- One row is an order with its current status.
+CREATE OR REPLACE VIEW staging.current_status AS
+SELECT DISTINCT ON (order_id) order_id, status, status_at
+FROM raw_shipping.status_events
+WHERE status <> 'information_update'                               -- a note, not a delivery step
+ORDER BY order_id,
+         status IN ('delivered', 'returned', 'cancelled') DESC,    -- a finished order never reopens
+         status_at DESC;                                           -- then the newest event
+
 -- One row is an order.
 CREATE OR REPLACE VIEW staging.orders AS
 WITH item_totals AS (
@@ -58,7 +67,7 @@ joined AS (
     LEFT JOIN item_totals t                    ON t.order_no = COALESCE(o.order_no, s.order_id)
     LEFT JOIN payments p                       ON p.order_no = o.order_no
     LEFT JOIN raw_shop.shipping_addresses a    ON a.order_no = o.order_no
-    LEFT JOIN raw_shipping.current_status c    ON c.order_id = COALESCE(o.order_no, s.order_id)
+    LEFT JOIN staging.current_status c         ON c.order_id = COALESCE(o.order_no, s.order_id)
 )
 SELECT j.*,
        (j.order_at AT TIME ZONE 'Asia/Riyadh')::date AS order_date,

@@ -197,7 +197,12 @@ const REPORT = {
    "bad_rows": 0
   },
   {
-   "name": "order status is the newest event",
+   "name": "finished orders stay finished",
+   "level": "error",
+   "bad_rows": 0
+  },
+  {
+   "name": "order status matches its events",
    "level": "error",
    "bad_rows": 0
   },

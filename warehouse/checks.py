@@ -26,9 +26,14 @@ ERRORS = {
             SELECT item_id, SUM(amount) AS amount FROM dwh.fact_item_price_adjustments GROUP BY item_id
         ) a USING (item_id)
         WHERE i.price IS NOT NULL AND i.price - COALESCE(a.amount, 0) IS DISTINCT FROM i.price_paid""",
-    "order status is the newest event": """
-        SELECT COUNT(*) FROM dwh.fact_orders f LEFT JOIN raw_shipping.current_status c ON c.order_id = f.order_no
+    "order status matches its events": """
+        SELECT COUNT(*) FROM dwh.fact_orders f LEFT JOIN staging.current_status c ON c.order_id = f.order_no
         WHERE f.order_status <> COALESCE(c.status, 'unknown')""",
+    "finished orders stay finished": """
+        SELECT COUNT(*) FROM dwh.fact_orders f
+        WHERE f.order_status NOT IN ('delivered', 'returned', 'cancelled') AND EXISTS (
+            SELECT 1 FROM raw_shipping.status_events e
+            WHERE e.order_id = f.order_no AND e.status IN ('delivered', 'returned', 'cancelled'))""",
 }
 
 # These need a look, but the numbers can be used.

@@ -16,7 +16,8 @@ Shipping webhook -/
 |---|---|
 | The API fails in the middle of a load | Stops at that day and sends an alert. The next run starts from it, so no day is lost |
 | An old order is delivered or returned | The webhook reports it, and only that order is fetched again |
-| The same event arrives twice or late | Each event is stored once, and the newest one is the current status |
+| The same event arrives twice or late | Each event is stored once, and events are ordered by the time they happened |
+| A courier scan or a note is recorded after the delivery | A finished order never reopens, and notes are not a status |
 | An order never reaches the shop's API | It is taken from the shipping system and labelled |
 | One product has two discounts | The discounts are added up first, so the sale is counted once |
 | An update produces wrong numbers | Checks cancel it, and the previous numbers stay |

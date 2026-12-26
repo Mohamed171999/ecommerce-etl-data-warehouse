@@ -1,6 +1,6 @@
 """The warehouse: business rules, checks, and updates."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -25,7 +25,7 @@ def one(database, query):
 
 def expected_orders():
     """The same rules in Python, straight from the generated store."""
-    store = build_store()
+    store = build_store(misleading_events=False)  # here the last event is always the true status
     in_shop = {order["orderNo"] for order in store["shop_orders"]}
     result = {}
     for order in store["shipping_orders"]:
@@ -86,6 +86,35 @@ def test_a_returned_order_leaves_net_sales(loaded):
     assert one(loaded, "SELECT SUM(net_sales) FROM dwh.fact_order_items") == before - net_sales
 
 
+@pytest.mark.parametrize("name, events, expected", [
+    ("a message arrives late, with its true time",
+     [("delivered", 14, 0), ("out_for_delivery", 10, 0)], "delivered"),
+    ("a scan is recorded after the delivery",
+     [("out_for_delivery", 10, 0), ("delivered", 14, 0), ("out_for_delivery", 14, 1)], "delivered"),
+    ("two events have the same time",
+     [("delivered", 14, 0), ("out_for_delivery", 14, 0)], "delivered"),
+    ("a note comes after the delivery",
+     [("delivered", 14, 0), ("information_update", 14, 5)], "delivered"),
+    ("a note comes while the order is on its way",
+     [("picked_up", 9, 0), ("information_update", 9, 30)], "picked_up"),
+    ("the customer returns a delivered order",
+     [("delivered", 14, 0), ("returned", 20, 0)], "returned"),
+    ("a scan is recorded after the return",
+     [("delivered", 14, 0), ("returned", 20, 0), ("out_for_delivery", 21, 0)], "returned"),
+    ("delivery works on the second attempt",
+     [("out_for_delivery", 9, 0), ("delivery_failed", 10, 0), ("out_for_delivery", 12, 0)], "out_for_delivery"),
+])
+def test_current_status(loaded, name, events, expected):
+    number = one(loaded, "SELECT MIN(order_no) FROM dwh.fact_orders")
+    loaded.execute("DELETE FROM raw_shipping.status_events WHERE order_id = %s", (number,))
+    for status, hour, minute in events:  # in the order they arrive
+        loaded.execute("INSERT INTO raw_shipping.status_events VALUES (%s, 'S', %s, %s)",
+                       (number, status, datetime(2026, 9, 3, hour, minute, tzinfo=timezone.utc)))
+    assert build(loaded)
+    status = loaded.execute("SELECT order_status FROM dwh.fact_orders WHERE order_no = %s", (number,)).fetchone()[0]
+    assert status == expected, name
+
+
 def test_shop_lines_replace_shipping_lines_when_the_order_arrives(loaded):
     """An order known only to shipping reaches the shop later. It must not be counted twice."""
     number, total, lines = loaded.execute("""
@@ -128,7 +157,8 @@ BREAK = {
     "products plus shipping make the order total": "UPDATE dwh.fact_orders SET shipping_total = shipping_total + 1",
     "product lines add up to their order": "UPDATE dwh.fact_order_items SET sales = sales + 1",
     "price minus discounts is the price paid": "DELETE FROM dwh.fact_item_price_adjustments",
-    "order status is the newest event": "UPDATE dwh.fact_orders SET order_status = 'new'",
+    "order status matches its events": "UPDATE dwh.fact_orders SET order_status = 'new'",
+    "finished orders stay finished": "UPDATE dwh.fact_orders SET order_status = 'out_for_delivery'",
 }
 
 

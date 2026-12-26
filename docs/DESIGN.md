@@ -49,7 +49,7 @@ The Telegram token is read from the environment. Without one, the alert is writt
 
 1. The webhook checks the signature, puts the order number in the pending table and answers at once.
 2. The worker fetches the history of the pending orders only, up to 100 in one call.
-3. It stores every status event and marks the order as processed. The current status is the newest event.
+3. It stores every status event and marks the order as processed. Staging works out the current status (see Business rules).
 4. A failed order stays pending, with its attempt count and last error.
 5. An event that arrives while the worker is fetching keeps the order pending for the next pass.
 
@@ -98,7 +98,15 @@ Planned, with the sources that are not built yet:
 ## 4. Business rules
 
 - **Missing orders.** An order that exists in the shipping system but not in the shop is added with `data_source = 'shipping'`. If the shop sends it later, the shop's version replaces it.
-- **Status.** The current status is the newest shipping event.
+- **Status.** The newest event is not always the true status, so three rules apply:
+
+  | Case | Example | Rule |
+  |---|---|---|
+  | A message arrives late | `delivered` at 14:00 arrives, then `out_for_delivery` from 10:00 | Compare the event time, not the arrival time |
+  | An event is a note, not a delivery step | `information_update` after `delivered` | Ignore it as a status |
+  | A scan is recorded late, with a wrong time | `out_for_delivery` at 14:01, after `delivered` at 14:00 | A finished order (delivered, returned or cancelled) never reopens. Only another finished status can replace it, so a return after delivery still counts |
+
+  All events stay in the raw layer. Only the current status follows these rules.
 - **Sales.** Products after discounts, without the 15% VAT and without the shipping fee.
 - **Net sales.** Sales, or 0 when the order was cancelled or returned. An order still on its way counts until it is returned.
 - **Gifts.** They stay in the order but add no sales and no units sold.
@@ -116,7 +124,8 @@ Errors:
 - products plus shipping do not make the order total;
 - product lines do not add up to their order;
 - the price minus the discounts is not the price paid;
-- the order status is not the newest event.
+- the order status does not match its events;
+- an order that was delivered, returned or cancelled is open again.
 
 Warnings:
 

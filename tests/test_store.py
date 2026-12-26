@@ -45,6 +45,16 @@ def test_store_contains_the_problems_the_pipeline_must_handle(store):
     assert all(events == sorted(events, key=lambda e: e[1]) for events in store["events"].values())
 
 
+def test_misleading_events_are_in_the_store_and_change_nothing_else(store):
+    clean = build_store(misleading_events=False)
+    assert store["shipping_orders"] == clean["shipping_orders"] and store["shop_orders"] == clean["shop_orders"]
+    added = [(event, dict(clean["events"][number]).get("delivered"))
+             for number, events in store["events"].items() for event in events if event not in clean["events"][number]]
+    assert {status for (status, _), _ in added} == {"information_update", "out_for_delivery"}
+    late = [(at, delivered) for (status, at), delivered in added if status == "out_for_delivery"]
+    assert any(at == delivered for at, delivered in late) and any(at > delivered for at, delivered in late)
+
+
 def test_shop_pages_return_every_order_of_the_day_once(client, store):
     numbers, offset = [], 0
     while True:

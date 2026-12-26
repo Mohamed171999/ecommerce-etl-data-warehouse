@@ -103,6 +103,20 @@ def make_events(rng, created, payment):
     return events
 
 
+def add_misleading_events(rng, history):
+    """Add the events that real couriers send and that must not change the order's status."""
+    messy = list(history)
+    # A note about the order, for example a corrected phone number. It is not a delivery step.
+    if rng.random() < 0.05:
+        _, at = rng.choice(history)
+        messy.append(("information_update", at + timedelta(minutes=rng.randint(1, 60))))
+    # The courier's scan is recorded late, so its time is the same as the delivery or after it.
+    for status, at in history:
+        if status == "delivered" and rng.random() < 0.02:
+            messy.append(("out_for_delivery", at + timedelta(minutes=rng.choice([0, 1, 5]))))
+    return sorted(messy, key=lambda event: event[1])
+
+
 def make_order(rng, order_no, created, products):
     on_sale = created.strftime("%Y-%m-%d") in SALE_DAYS
     items = make_items(rng, order_no, products, on_sale)
@@ -146,8 +160,10 @@ def make_order(rng, order_no, created, products):
     return shop_order, shipping_order, make_events(rng, created, payment)
 
 
-def build_store(seed=42):
+def build_store(seed=42, misleading_events=True):
+    """Without misleading events the orders are the same, and the last event is always the true status."""
     rng = random.Random(seed)
+    events_rng = random.Random(seed + 1)  # its own numbers, so the orders do not change
     products = make_products(rng)
     shop_orders, shipping_orders, events = [], [], {}
 
@@ -164,7 +180,7 @@ def build_store(seed=42):
             if rng.random() >= 0.02:
                 shop_orders.append(shop)
             shipping_orders.append(shipping)
-            events[order_no] = history
+            events[order_no] = add_misleading_events(events_rng, history) if misleading_events else history
         day += timedelta(days=1)
 
     return {"products": products, "shop_orders": shop_orders,

@@ -47,9 +47,3 @@ CREATE TABLE IF NOT EXISTS raw_shipping.history_pending (
 );
 CREATE INDEX IF NOT EXISTS history_pending_waiting
     ON raw_shipping.history_pending (received_at) WHERE processed_at IS NULL;
-
--- One row is an order with its newest status.
-CREATE OR REPLACE VIEW raw_shipping.current_status AS
-SELECT DISTINCT ON (order_id) order_id, shipment_id, status, status_at
-FROM raw_shipping.status_events
-ORDER BY order_id, status_at DESC;
