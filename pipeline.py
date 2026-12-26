@@ -16,6 +16,7 @@ STEPS = [
     ("extract.erp",),
     ("webhook.worker",),
     ("warehouse.build",),
+    ("warehouse.export",),
     ("report.build_report",),
 ]
 

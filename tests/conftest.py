@@ -8,7 +8,7 @@ import psycopg
 import pytest
 from werkzeug.serving import make_server
 
-from extract import calls, marketing, one_day, run, shipping
+from extract import ads, calls, one_day, run, shipping, web_analytics
 from store.api import create_app
 
 SERVER = os.getenv("TEST_SERVER_URL", "postgresql://store:store@127.0.0.1:5440")
@@ -62,7 +62,8 @@ def connect_store(serve, monkeypatch):
         monkeypatch.setattr(one_day, "URL", f"{url}/shop/orders")
         monkeypatch.setattr(shipping, "URL", f"{url}/shipping")
         monkeypatch.setattr(shipping, "_token", None)
-        monkeypatch.setattr(marketing, "STORE", url)
+        monkeypatch.setattr(web_analytics, "STORE", url)
+        monkeypatch.setattr(ads, "STORE", url)
         monkeypatch.setattr(calls.time, "sleep", lambda seconds: None)
         monkeypatch.setattr(run, "TODAY", TODAY)
         monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)

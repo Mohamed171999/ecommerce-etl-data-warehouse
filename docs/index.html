@@ -3,101 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Where does an online store lose its sales?</title>
-<meta name="description" content="Sales report from a tested data pipeline: APIs and a webhook to a checked PostgreSQL warehouse. Synthetic data.">
+<title>E-commerce ETL and data warehouse: from five systems to one checked warehouse</title>
+<meta name="description" content="APIs, a webhook, web analytics, ad reports and an ERP database become one tested PostgreSQL warehouse. Synthetic data.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
   <header>
-    <p class="notice"><strong>Synthetic data.</strong> The numbers show the method, not a real company.</p>
-    <h1>Where does an online store lose its sales?</h1>
-    <p class="lead" id="lead"></p>
+    <p class="notice"><strong>Synthetic data.</strong> The source systems are simulated, with the problems that real ones have.</p>
+    <h1>From five systems to one checked warehouse</h1>
+    <p class="lead">An online store keeps its orders, deliveries, web visits, ads and product costs in different systems that do not agree
+      with each other. This pipeline collects them every day, cleans them and checks them, so that every analysis starts from the same numbers.</p>
+    <dl class="tiles" id="totals"></dl>
   </header>
 
-  <section aria-labelledby="h-sales">
-    <h2 id="h-sales"></h2>
-    <p class="note" id="period"></p>
-    <dl class="tiles" id="totals"></dl>
-    <h3>Sales by week, thousand SAR</h3>
-    <div class="legend" aria-hidden="true"><span class="k kept">Kept</span><span class="k lost">Cancelled or returned</span></div>
-    <div class="chart" id="c-weeks"></div>
-    <p id="weeks-text"></p>
-    <details><summary>Show as table</summary><div class="scroll" id="t-weeks"></div></details>
+  <section aria-labelledby="h-steps">
+    <h2 id="h-steps">Built in seven steps</h2>
+    <p>Steps 1 to 4 bring in the data, one source type at a time. Steps 5 to 7 turn it into tables that can be trusted.</p>
+    <ol class="steps" id="steps"></ol>
   </section>
 
-  <section aria-labelledby="h-payment">
-    <h2 id="h-payment"></h2>
-    <h3>Share of sales lost, by payment method</h3>
-    <div class="chart" id="c-payment"></div>
-    <details><summary>Show as table</summary><div class="scroll" id="t-payment"></div></details>
-    <h3>Which orders make up the lost sales</h3>
-    <div class="chart" id="c-groups"></div>
-    <p class="note settled"></p>
-    <details><summary>Show as table</summary><div class="scroll" id="t-groups"></div></details>
-  </section>
-
-  <section aria-labelledby="h-failed">
-    <h2 id="h-failed"></h2>
-    <h3>Orders returned, by number of failed delivery attempts</h3>
-    <div class="legend" aria-hidden="true"><span class="k cod">COD</span><span class="k prepaid">Card or wallet</span></div>
-    <div class="chart" id="c-failed"></div>
-    <p class="note settled"></p>
-    <p><strong>What to try:</strong> call the customer after the first failed COD attempt, before sending the courier again.
-      Do it for half of these orders and compare the return rates. This chart shows that failed attempts and returns go together.
-      It does not show that a call would prevent the return, so test it first.</p>
-    <details><summary>Show as table</summary><div class="scroll" id="t-failed"></div></details>
-  </section>
-
-  <section aria-labelledby="h-campaigns">
-    <h2 id="h-campaigns">Which campaigns make money?</h2>
-    <p id="campaigns-text"></p>
-    <h3>Profit by campaign, after returns, product cost and ad spend</h3>
-    <div class="chart" id="c-campaigns"></div>
-    <div class="scroll" id="t-campaigns"></div>
-    <p class="note">ROAS is sales for every riyal spent on ads. The platform's number is its own claim. The real number uses
-      sales without VAT that were not cancelled or returned. <span class="settled"></span></p>
-    <p id="campaigns-action"></p>
-    <p class="note" id="campaigns-limits"></p>
-    <details><summary>Show orders without ads</summary><div class="scroll" id="t-channels"></div></details>
-  </section>
-
-  <section aria-labelledby="h-funnel">
-    <h2 id="h-funnel"></h2>
-    <p id="funnel-text"></p>
-    <h3>Share of visits that go on to the next step</h3>
-    <div class="legend" aria-hidden="true"><span class="k phone">Phone</span><span class="k desktop">Desktop</span></div>
-    <div class="chart" id="c-funnel"></div>
-    <div class="scroll" id="t-funnel"></div>
-    <p class="note" id="funnel-limits"></p>
-    <p id="funnel-action"></p>
-  </section>
-
-  <section aria-labelledby="h-products">
-    <h2 id="h-products">Which products get views but few carts?</h2>
-    <p id="products-text"></p>
-    <h3>Views and how often a view ends in the cart, one dot for each product</h3>
-    <div class="chart" id="c-products"></div>
-    <p class="note">Views and carts come from web analytics, orders from the warehouse. The two are not linked visit by visit,
-      so compare products with each other and do not read the numbers as an exact conversion rate.</p>
-    <p id="products-action"></p>
-    <details><summary>Show as table</summary><div class="scroll" id="t-products"></div></details>
+  <section aria-labelledby="h-problems">
+    <h2 id="h-problems">What would be wrong without it</h2>
+    <p>These problems were in the source data for this period. A report that reads the sources directly would contain all of them.</p>
+    <div class="scroll" id="t-problems"></div>
   </section>
 
   <section aria-labelledby="h-trust">
-    <h2 id="h-trust">Can these numbers be trusted?</h2>
-    <p id="missing-text"></p>
-    <p>Every update is checked before it replaces the previous numbers. If an error check fails, the update is cancelled.
-      Results of the last update:</p>
+    <h2 id="h-trust">Checks on every update</h2>
+    <p>The load and its checks run together. If an error check fails, the update is cancelled, an alert is sent and the previous numbers stay.
+      A warning does not stop the update, but someone should look at it. Results of the last update:</p>
     <div class="scroll" id="t-checks"></div>
   </section>
 
+  <section aria-labelledby="h-used">
+    <h2 id="h-used">What was built on it</h2>
+    <p>This project only prepares the data. The business questions are answered in their own projects, from the tables that it exports:</p>
+    <ul>
+      <li><a href="https://github.com/Mohamed171999/ecommerce-cro-analysis">Before the purchase</a>: where visitors stop before they buy.</li>
+      <li><a href="https://github.com/Mohamed171999/ecommerce-profit-analysis">After the purchase</a>: returns, failed deliveries and the real profit of each campaign.</li>
+    </ul>
+  </section>
+
   <footer>
-    <p>Sales are products after discounts, without 15% VAT and without the shipping fee.
-      <a href="https://github.com/Mohamed171999/ecommerce-data-platform">Code, design and business rules</a></p>
+    <p id="period"></p>
+    <p><a href="https://github.com/Mohamed171999/ecommerce-etl-data-warehouse">Code and how to run it</a> |
+      <a href="https://github.com/Mohamed171999/ecommerce-etl-data-warehouse/blob/main/docs/DESIGN.md">Design and business rules</a></p>
   </footer>
 </main>
-<div id="tip" role="tooltip" hidden></div>
 <script src="data.js"></script>
 <script src="page.js"></script>
 </body>

@@ -39,5 +39,5 @@ jobs:
           curl --fail --silent -X POST -H "Content-Type: application/json" \
             -d '{"now": "2026-12-01T12:00:00Z"}' http://127.0.0.1:8000/demo/clock
           PIPELINE_TODAY=2026-12-01 python pipeline.py
-      - name: The published report matches this run
-        run: git diff --exit-code docs/data.js
+      - name: The published page and exports match this run
+        run: git diff --exit-code docs/data.js exports

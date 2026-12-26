@@ -17,7 +17,7 @@ from pathlib import Path
 
 import psycopg
 
-from extract import marketing, one_day, save_orders, save_shipping, shipping
+from extract import ads, one_day, save_orders, save_shipping, shipping, web_analytics
 from extract.alert import send_alert
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://store:store@127.0.0.1:5440/store")
@@ -31,10 +31,10 @@ TODAY = date.fromisoformat(os.getenv("PIPELINE_TODAY", "2026-11-30"))
 SOURCES = {
     "shop": ("raw_shop.orders", "creation_date AT TIME ZONE 'UTC'", one_day.pull_day, save_orders.save_orders),
     "shipping": ("raw_shipping.orders", "order_date AT TIME ZONE 'UTC'", shipping.pull_day, save_shipping.save_orders),
-    "web": ("raw_web.transactions", "date", partial(marketing.pull_web_day, "transactions"), marketing.save_web),
-    "funnel": ("raw_web.funnel", "date", partial(marketing.pull_web_day, "funnel"), marketing.save_funnel),
-    "items": ("raw_web.items", "date", partial(marketing.pull_web_day, "items"), marketing.save_items),
-    "ads": ("raw_ads.daily_spend", "date", marketing.pull_ads_day, marketing.save_ads),
+    "web": ("raw_web.transactions", "date", partial(web_analytics.pull_day, "transactions"), web_analytics.save_transactions),
+    "funnel": ("raw_web.funnel", "date", partial(web_analytics.pull_day, "funnel"), web_analytics.save_funnel),
+    "items": ("raw_web.items", "date", partial(web_analytics.pull_day, "items"), web_analytics.save_items),
+    "ads": ("raw_ads.daily_spend", "date", ads.pull_day, ads.save),
 }
 
 

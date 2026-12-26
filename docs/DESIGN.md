@@ -1,4 +1,4 @@
-# E-commerce data platform: design
+# E-commerce ETL and data warehouse: design
 
 All data is synthetic.
 
@@ -13,7 +13,7 @@ Database: PostgreSQL in Docker. Language: Python and SQL.
 ```
 Shop API ------------\
 Shipping API ---------\
-Shipping webhook ------> raw -> staging -> dwh (fact, dim) -> checks -> report
+Shipping webhook ------> raw -> staging -> dwh (fact, dim) -> checks -> exports
 Web analytics API ----/
 Ads reports (CSV) ---/
 ERP database -------/
@@ -118,11 +118,9 @@ Planned, with the sources that are not built yet:
 - **Campaign names.** Links and ad platforms write them differently, so both are turned into the same key.
 - **Ad spend.** Converted to riyals. A day that is pulled again replaces what was saved, because platforms correct recent days.
 - **Product cost.** The cost that was valid on the day of the order. A returned or cancelled order has no cost, because the products come back to stock.
-- **Campaign profit.** Net sales, minus product cost, minus ad spend. Delivery and payment fees are not included.
 - **Funnel.** It counts visits, not people: visit, product view, cart, checkout, purchase. The rates come from web analytics alone, so both sides of a rate are measured the same way.
-- **Missing step.** Nobody can buy without a checkout. If a later step has more visits than the one before it, an event was not recorded, and that day and device stay out of the funnel report.
+- **Missing step.** Nobody can buy without a checkout. If a later step has more visits than the one before it, an event was not recorded, and that day and device are marked with `is_complete = false`.
 - **Product interest.** Views and carts come from web analytics and orders from the warehouse. They are not linked visit by visit, so they compare products and are not an exact conversion rate.
-- **Weak product.** More views than the median product, and added to the cart less than half as often.
 - **Day.** Reports use the day in Riyadh. The source dates are in UTC.
 
 ## 5. Checks
@@ -157,16 +155,27 @@ Warnings:
 
 Every run and every check result is saved in the `monitoring` schema.
 
+## 6. Exports
+
+The business analyses are separate projects. They read these files and never the raw data, so they all start from the same checked numbers. The newest day is left out, because it is still open.
+
+| File | One row is |
+|---|---|
+| `orders.csv` | an order, with its status, failed deliveries, channel, sales and product cost |
+| `ad_spend.csv` | a campaign on one day |
+| `web_funnel.csv` | a device on one day, with the visits that reached each step |
+| `product_interest.csv` | a product on one day: views, carts and orders |
+
 ## Build order
 
 1. Synthetic store, shop API and shipping API
 2. Extraction and raw
 3. Webhook and worker
 4. Staging, warehouse and checks
-5. Report and README
-6. Purchases from web analytics, ad spend and product cost
-7. Funnel and product views
-8. Stock (next)
+5. Purchases from web analytics, ad spend and product cost
+6. Visits by step and product views
+7. Exports for the business analyses
+8. Stock (planned)
 
 ## Not included
 

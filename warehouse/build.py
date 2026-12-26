@@ -10,6 +10,9 @@ from extract.run import DATABASE_URL, SQL, create_tables
 from warehouse.checks import run_checks
 
 
+STEPS = ["02_staging.sql", "03_load.sql", "04_web_analytics.sql", "05_ads.sql", "06_channels.sql"]
+
+
 class ChecksFailed(RuntimeError):
     pass
 
@@ -29,10 +32,8 @@ def build(connection):
     results, error = [], None
     try:
         with connection.transaction():
-            connection.execute(sql("02_staging.sql"))
-            connection.execute(sql("03_load.sql"))
-            connection.execute(sql("04_marketing.sql"))
-            connection.execute(sql("05_funnel.sql"))
+            for name in STEPS:
+                connection.execute(sql(name))
             results = run_checks(connection)
             failed = [name for name, level, bad_rows in results if level == "error" and bad_rows]
             if failed:

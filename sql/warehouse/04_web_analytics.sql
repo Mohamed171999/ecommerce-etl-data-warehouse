@@ -1,4 +1,27 @@
--- What visitors did before they bought.
+-- Web analytics: purchases with the visit that brought them, the funnel, and product views.
+
+-- Campaign names differ between the links and the ad platforms: "Snap-Prospecting", "Snap Prospecting".
+CREATE OR REPLACE FUNCTION staging.campaign_key(name text) RETURNS text IMMUTABLE LANGUAGE sql AS
+$$ SELECT REGEXP_REPLACE(LOWER(TRIM(name)), '[\s_-]+', '_', 'g') $$;
+
+-- One row is a purchase. When it was reported more than once, the first visit counts.
+CREATE OR REPLACE VIEW staging.web_transactions AS
+SELECT DISTINCT ON (transaction_id)
+       transaction_id, date, device, source, medium, staging.campaign_key(campaign) AS campaign
+FROM raw_web.transactions
+ORDER BY transaction_id, date,
+         campaign = '(not set)',   -- on the same day, a row with a campaign comes first
+         campaign, source, medium;
+
+DELETE FROM dwh.fact_web_transactions t
+WHERE NOT EXISTS (SELECT 1 FROM staging.web_transactions w WHERE w.transaction_id = t.transaction_id);
+
+INSERT INTO dwh.fact_web_transactions AS t
+SELECT transaction_id, date, device, source, medium, campaign FROM staging.web_transactions
+ON CONFLICT (transaction_id) DO UPDATE SET
+    date = EXCLUDED.date, device = EXCLUDED.device, source = EXCLUDED.source,
+    medium = EXCLUDED.medium, campaign = EXCLUDED.campaign
+WHERE t.* IS DISTINCT FROM EXCLUDED.*;
 
 -- One row is a device on one day, with a column for each step.
 CREATE OR REPLACE VIEW staging.web_funnel AS
