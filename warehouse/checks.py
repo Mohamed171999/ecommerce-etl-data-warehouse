@@ -1,0 +1,55 @@
+"""Checks on the warehouse. Each query counts the rows that are wrong."""
+
+# If one of these finds a row, the build is cancelled and the previous numbers stay.
+ERRORS = {
+    "every raw order is in the warehouse once": """
+        SELECT COUNT(*) FROM (
+            SELECT order_no FROM raw_shop.orders UNION SELECT order_id FROM raw_shipping.orders
+        ) raw FULL JOIN dwh.fact_orders f USING (order_no)
+        WHERE raw.order_no IS NULL OR f.order_no IS NULL""",
+    "order totals match the source": """
+        SELECT COUNT(*) FROM dwh.fact_orders f
+        LEFT JOIN raw_shop.orders o USING (order_no)
+        LEFT JOIN raw_shipping.orders s ON s.order_id = f.order_no
+        WHERE f.order_total IS DISTINCT FROM COALESCE(o.order_total, s.grand_total)""",
+    "products plus shipping make the order total": """
+        SELECT COUNT(*) FROM dwh.fact_orders
+        WHERE product_total + shipping_total IS DISTINCT FROM order_total""",
+    "product lines add up to their order": """
+        SELECT COUNT(*) FROM dwh.fact_orders f LEFT JOIN (
+            SELECT order_no, SUM(price_paid) AS paid, SUM(sales) AS sales, SUM(net_sales) AS net_sales
+            FROM dwh.fact_order_items GROUP BY order_no
+        ) i USING (order_no)
+        WHERE (i.paid, i.sales, i.net_sales) IS DISTINCT FROM (f.product_total, f.sales, f.net_sales)""",
+    "price minus discounts is the price paid": """
+        SELECT COUNT(*) FROM dwh.fact_order_items i LEFT JOIN (
+            SELECT item_id, SUM(amount) AS amount FROM dwh.fact_item_price_adjustments GROUP BY item_id
+        ) a USING (item_id)
+        WHERE i.price IS NOT NULL AND i.price - COALESCE(a.amount, 0) IS DISTINCT FROM i.price_paid""",
+    "order status is the newest event": """
+        SELECT COUNT(*) FROM dwh.fact_orders f LEFT JOIN raw_shipping.current_status c ON c.order_id = f.order_no
+        WHERE f.order_status <> COALESCE(c.status, 'unknown')""",
+}
+
+# These need a look, but the numbers can be used.
+WARNINGS = {
+    "orders with a city that is not in the mapping": "SELECT COUNT(*) FROM dwh.fact_orders WHERE city = 'Unknown'",
+    "orders with no status": "SELECT COUNT(*) FROM dwh.fact_orders WHERE order_status = 'unknown'",
+    "changed orders waiting for more than an hour": """
+        SELECT COUNT(*) FROM raw_shipping.history_pending
+        WHERE processed_at IS NULL AND received_at < now() - interval '1 hour'""",
+    # Measured from the newest event, not from today, because the synthetic store has its own clock.
+    "open orders with no news for 10 days": """
+        SELECT COUNT(*) FROM dwh.fact_orders
+        WHERE order_status NOT IN ('delivered', 'returned', 'cancelled', 'unknown')
+          AND status_at < (SELECT MAX(status_at) FROM raw_shipping.status_events) - interval '10 days'""",
+}
+
+
+def run_checks(connection):
+    """Return a list of (name, level, number of wrong rows)."""
+    return [
+        (name, level, connection.execute(query).fetchone()[0])
+        for level, checks in (("error", ERRORS), ("warning", WARNINGS))
+        for name, query in checks.items()
+    ]

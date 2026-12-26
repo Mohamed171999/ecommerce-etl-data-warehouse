@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where does an online store lose its sales?</title>
+<meta name="description" content="Sales report from a tested data pipeline: APIs and a webhook to a checked PostgreSQL warehouse. Synthetic data.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="notice"><strong>Synthetic data.</strong> The numbers show the method, not a real company.</p>
+    <h1>Where does an online store lose its sales?</h1>
+    <p class="lead" id="lead"></p>
+  </header>
+
+  <section aria-labelledby="h-sales">
+    <h2 id="h-sales"></h2>
+    <p class="note" id="period"></p>
+    <dl class="tiles" id="totals"></dl>
+    <h3>Sales by week, thousand SAR</h3>
+    <div class="legend" aria-hidden="true"><span class="k kept">Kept</span><span class="k lost">Cancelled or returned</span></div>
+    <div class="chart" id="c-weeks"></div>
+    <p id="weeks-text"></p>
+    <details><summary>Show as table</summary><div class="scroll" id="t-weeks"></div></details>
+  </section>
+
+  <section aria-labelledby="h-payment">
+    <h2 id="h-payment"></h2>
+    <h3>Share of sales lost, by payment method</h3>
+    <div class="chart" id="c-payment"></div>
+    <details><summary>Show as table</summary><div class="scroll" id="t-payment"></div></details>
+    <h3>Which orders make up the lost sales</h3>
+    <div class="chart" id="c-groups"></div>
+    <p class="note settled"></p>
+    <details><summary>Show as table</summary><div class="scroll" id="t-groups"></div></details>
+  </section>
+
+  <section aria-labelledby="h-failed">
+    <h2 id="h-failed"></h2>
+    <h3>Orders returned, by number of failed delivery attempts</h3>
+    <div class="legend" aria-hidden="true"><span class="k cod">COD</span><span class="k prepaid">Card or wallet</span></div>
+    <div class="chart" id="c-failed"></div>
+    <p class="note settled"></p>
+    <p><strong>What to try:</strong> call the customer after the first failed COD attempt, before sending the courier again.
+      Do it for half of these orders and compare the return rates. This chart shows that failed attempts and returns go together.
+      It does not show that a call would prevent the return, so test it first.</p>
+    <details><summary>Show as table</summary><div class="scroll" id="t-failed"></div></details>
+  </section>
+
+  <section aria-labelledby="h-trust">
+    <h2 id="h-trust">Can these numbers be trusted?</h2>
+    <p id="missing-text"></p>
+    <p>Every update is checked before it replaces the previous numbers. If an error check fails, the update is cancelled.
+      Results of the last update:</p>
+    <div class="scroll" id="t-checks"></div>
+  </section>
+
+  <footer>
+    <p>Sales are products after discounts, without 15% VAT and without the shipping fee.
+      <a href="https://github.com/Mohamed171999/ecommerce-data-platform">Code, design and business rules</a></p>
+  </footer>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script src="data.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

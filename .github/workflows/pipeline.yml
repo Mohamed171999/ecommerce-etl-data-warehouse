@@ -1,0 +1,41 @@
+name: pipeline
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: store
+          POSTGRES_USER: store
+          POSTGRES_PASSWORD: store
+        ports: ["5440:5432"]
+        options: >-
+          --health-cmd "pg_isready -U store" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Tests
+        run: python -m pytest -q
+      - name: Start the store and the webhook
+        run: |
+          python -m store.api > store.log 2>&1 &
+          python -m webhook.app > webhook.log 2>&1 &
+          for port in 8000 8001; do
+            curl --silent --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:$port/
+          done
+      - name: Load three months
+        run: python pipeline.py
+      - name: Move the clock one day, then update
+        run: |
+          curl --fail --silent -X POST -H "Content-Type: application/json" \
+            -d '{"now": "2026-12-01T12:00:00Z"}' http://127.0.0.1:8000/demo/clock
+          PIPELINE_TODAY=2026-12-01 python pipeline.py
+      - name: The published report matches this run
+        run: git diff --exit-code docs/data.js

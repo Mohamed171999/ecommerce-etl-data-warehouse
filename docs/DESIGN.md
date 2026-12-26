@@ -1,0 +1,141 @@
+# E-commerce data platform: design
+
+All data is synthetic.
+
+## Goal
+
+Move data from a store's source systems to numbers the business can trust, and handle the problems that normally break those numbers: failed pages, repeated events, late status changes, stacked discounts and missing orders.
+
+Database: PostgreSQL in Docker. Language: Python and SQL.
+
+## Flow
+
+```
+Shop API ------------\
+Shipping API ---------\
+Shipping webhook ------> raw -> staging -> dwh (fact, dim) -> checks -> report
+Web analytics API ----/
+Ad spend CSV --------/
+ERP database -------/
+```
+
+## 1. Extraction
+
+| Source | Method | Simulated behaviour |
+|---|---|---|
+| Shop API | Date window on `creation_date`, `limit` and `offset` | 429 responses, failed pages |
+| Shipping API | Date window on order date, page number, 100 per page | Expired token (401) |
+| Shipping webhook | The order goes to a pending table; a worker runs every 20 minutes | Repeated and out-of-order events |
+| Web analytics API | Daily report, paged | Repeated transactions |
+| Ad spend | One CSV file a day | The same file delivered twice |
+| ERP database | SQL query from a second database | Cost changes over time |
+
+### New orders: `creation_date`
+
+`creation_date` is set once by the source system and never changes, so it decides what to pull. `extracted_at` is stored for monitoring only and never decides what to pull.
+
+1. Start from `MAX(creation_date)` in raw, minus one day of overlap.
+2. Pull one date window at a time, oldest first.
+3. Write a window only after all its pages arrived.
+4. If a page still fails after the retries, stop the run. Later windows are not loaded, so the next run starts again from the failed window. The failure and its dates are sent as a Telegram alert.
+5. Upsert on the order number, so the overlap never creates duplicates.
+6. A forced update pulls any chosen dates again, then the normal run continues from there. It cannot jump ahead of a missing day.
+
+The Telegram token is read from the environment. Without one, the alert is written to the log, so the project runs with no account.
+
+### Changes to existing orders: webhook
+
+`creation_date` does not show that an old order was delivered or returned. The webhook does.
+
+1. The webhook checks the signature, puts the order number in the pending table and answers at once.
+2. The worker fetches the history of the pending orders only, up to 100 in one call.
+3. It stores every status event and marks the order as processed. The current status is the newest event.
+4. A failed order stays pending, with its attempt count and last error.
+5. An event that arrives while the worker is fetching keeps the order pending for the next pass.
+
+The daily shipping pull puts new orders in the same pending table, so their first history comes the same way.
+
+Old orders are not pulled again in bulk.
+
+## 2. Raw
+
+| Schema | Tables |
+|---|---|
+| `raw_shop` | orders, order items, price adjustments, payments, shipping addresses |
+| `raw_shipping` | orders, order items, status events, pending orders |
+| `raw_web` | item events, transactions |
+| `raw_ads` | daily spend |
+| `raw_erp` | products, product cost, daily stock |
+
+One shop order arrives as one nested JSON document and is split into the `raw_shop` order tables.
+
+## 3. Warehouse
+
+Staging is a set of views that clean the raw data and apply the business rules. The load adds new rows and updates only the rows that changed.
+
+| Table | One row is | Key |
+|---|---|---|
+| `fact_orders` | an order | `order_no` |
+| `fact_order_items` | a product line in an order | `item_id` |
+| `fact_item_price_adjustments` | one discount on a product line | `price_adjustment_id` |
+| `fact_status_events` | one status event of a shipment | `order_no, shipment_id, status, status_at` |
+| `dim_products` | a product | `product_id` |
+| `dim_customers` | a customer, built from the orders | `customer_id` |
+| `dim_date` | a day | `date` |
+| `dim_city_mapping` | a city spelling | `raw_city` |
+| `daily_sales` | a day, for reports | `order_date` |
+
+Planned, with the sources that are not built yet:
+
+| Table | One row is | Key |
+|---|---|---|
+| `fact_web_items` | day, product, platform and device | those four columns |
+| `fact_web_transactions` | an online transaction | `transaction_id` |
+| `fact_ad_spend` | day, platform and campaign | those three columns |
+| `fact_stock_daily` | product and day | `product_id, stock_date` |
+| `dim_product_cost` | a product cost from a start date | `product_id, valid_from` |
+
+## 4. Business rules
+
+- **Missing orders.** An order that exists in the shipping system but not in the shop is added with `data_source = 'shipping'`. If the shop sends it later, the shop's version replaces it.
+- **Status.** The current status is the newest shipping event.
+- **Sales.** Products after discounts, without the 15% VAT and without the shipping fee.
+- **Net sales.** Sales, or 0 when the order was cancelled or returned. An order still on its way counts until it is returned.
+- **Gifts.** They stay in the order but add no sales and no units sold.
+- **Discounts.** Two discounts on one line are two rows, so each promotion has its own amount. They are added up before they meet the product lines, so no line is counted twice.
+- **Day.** Reports use the day in Riyadh. The source dates are in UTC.
+
+## 5. Checks
+
+The load and its checks run in one transaction. If an error check finds a problem, the build is cancelled, an alert is sent and the previous numbers stay.
+
+Errors:
+
+- a raw order is missing from the warehouse, or the warehouse has one that raw does not;
+- an order total differs from its source;
+- products plus shipping do not make the order total;
+- product lines do not add up to their order;
+- the price minus the discounts is not the price paid;
+- the order status is not the newest event.
+
+Warnings:
+
+- a city is not in the mapping;
+- an order has no status;
+- a changed order has waited for more than an hour;
+- an open order has had no news for 10 days, which can mean a lost webhook event.
+
+Every run and every check result is saved in the `monitoring` schema.
+
+## Build order
+
+1. Synthetic store, shop API and shipping API
+2. Extraction and raw
+3. Webhook and worker
+4. Staging, warehouse and checks
+5. Report and README
+6. Web analytics, ad spend and ERP (next)
+
+## Not included
+
+Kafka, change data capture, Airflow, dbt and BigQuery. One store with daily loads and a 20-minute worker does not need them.
