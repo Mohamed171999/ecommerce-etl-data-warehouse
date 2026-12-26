@@ -1,6 +1,6 @@
 # E-commerce data platform
 
-A data pipeline for a synthetic online store. It brings together orders, shipping, web analytics, ad spend and product cost in a checked PostgreSQL warehouse, and reports where the store loses sales and which campaigns make money.
+A data pipeline for a synthetic online store. It brings together orders, shipping, web analytics, ad spend and product cost in a checked PostgreSQL warehouse, and reports where the store loses sales, which campaigns make money and where visitors stop before they buy.
 
 **[Open the report](https://mohamed171999.github.io/ecommerce-data-platform/)** | [Design and business rules](docs/DESIGN.md)
 
@@ -25,11 +25,13 @@ ERP database -------/
 | One product has two discounts | The discounts are added up first, so the sale is counted once |
 | Web analytics reports one purchase twice | The first visit gets the order, so the sale is counted once |
 | An ad platform overstates its sales | Campaign profit uses the real orders, after returns, product cost and ad spend |
+| A tracking event stops working for a few days | The days are found, because more people bought than started the checkout, and left out of the funnel |
+| Web analytics writes one product number in two ways | Both are added up as one product |
 | An update produces wrong numbers | Checks cancel it, and the previous numbers stay |
 
 The source systems are simulated, because real company data cannot be published. The code was written with AI assistance.
 
-**Next:** the steps before the purchase (product views, cart and checkout) and stock.
+**Next:** stock.
 
 ## Run the store
 
@@ -47,6 +49,8 @@ The store runs on `http://127.0.0.1:8000`. Its clock starts at 30 November 2026,
 | `GET /shipping/orders` | Orders by `minDate`, `maxDate`, `page` and `perPage` (up to 100) |
 | `POST /shipping/orderHistory` | Status events for a list of `orderIds` |
 | `GET /analytics/transactions` | Purchases of one `date` with their source, medium and campaign |
+| `GET /analytics/funnel` | Visits that reached each step on one `date`, by device |
+| `GET /analytics/items` | Views and additions to the cart of each product on one `date` |
 | `GET /ads/report` | A CSV file with the spend of each campaign on one `date` |
 | `POST /demo/fail-day` | Makes one day fail, to test recovery |
 | `POST /demo/clock` | Moves the store's clock, so new orders appear and new statuses are sent to the webhook |
@@ -69,6 +73,8 @@ python pipeline.py
 python -m extract.run shop
 python -m extract.run shipping
 python -m extract.run web
+python -m extract.run funnel
+python -m extract.run items
 python -m extract.run ads
 python -m extract.erp
 python -m webhook.worker

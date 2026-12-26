@@ -47,6 +47,8 @@ def read_report(connection):
             "payments": read("losses_by_payment"),
             "failed": read("failed_deliveries"),
             "campaigns": read("campaigns"),
+            "funnel": read("funnel"),
+            "products": read("products"),
             "missing": read("missing_orders")[0],
             "checks": checks,
         }

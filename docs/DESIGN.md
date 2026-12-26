@@ -26,7 +26,7 @@ ERP database -------/
 | Shop API | Date window on `creation_date`, `limit` and `offset` | 429 responses, failed pages |
 | Shipping API | Date window on order date, page number, 100 per page | Expired token (401) |
 | Shipping webhook | The order goes to a pending table; a worker runs every 20 minutes | Repeated and out-of-order events |
-| Web analytics API | One report a day, paged | The same purchase in more than one row, untracked orders |
+| Web analytics API | Three reports a day (purchases, funnel, products), paged | The same purchase in more than one row, untracked orders, a missing event, product numbers written in two ways |
 | Ads reports | One CSV report a day | The current day is not complete, two currencies, other campaign names |
 | ERP database | SQL query from a second database | Cost changes over time |
 
@@ -63,7 +63,7 @@ Old orders are not pulled again in bulk.
 |---|---|
 | `raw_shop` | orders, order items, price adjustments, payments, shipping addresses |
 | `raw_shipping` | orders, order items, status events, pending orders |
-| `raw_web` | transactions |
+| `raw_web` | transactions, funnel, items |
 | `raw_ads` | daily spend |
 | `raw_erp` | product costs |
 
@@ -85,6 +85,8 @@ Staging is a set of views that clean the raw data and apply the business rules. 
 | `dim_city_mapping` | a city spelling | `raw_city` |
 | `dim_product_cost` | a product cost from a start date | `product_id, valid_from` |
 | `fact_web_transactions` | an online purchase and the visit that brought it | `transaction_id` |
+| `fact_web_funnel` | a device on one day, with a column for each step | `date, device` |
+| `fact_web_items` | a product on one day: views and additions to the cart | `date, product_id` |
 | `fact_ad_spend` | a campaign on one day | `date, platform, campaign` |
 | `channel_daily` | a channel on one day: sales, cost and spend | `date, channel` |
 | `daily_sales` | a day, for reports | `order_date` |
@@ -93,7 +95,6 @@ Planned, with the sources that are not built yet:
 
 | Table | One row is | Key |
 |---|---|---|
-| `fact_web_items` | day, product, platform and device | those four columns |
 | `fact_stock_daily` | product and day | `product_id, stock_date` |
 
 ## 4. Business rules
@@ -118,6 +119,10 @@ Planned, with the sources that are not built yet:
 - **Ad spend.** Converted to riyals. A day that is pulled again replaces what was saved, because platforms correct recent days.
 - **Product cost.** The cost that was valid on the day of the order. A returned or cancelled order has no cost, because the products come back to stock.
 - **Campaign profit.** Net sales, minus product cost, minus ad spend. Delivery and payment fees are not included.
+- **Funnel.** It counts visits, not people: visit, product view, cart, checkout, purchase. The rates come from web analytics alone, so both sides of a rate are measured the same way.
+- **Missing step.** Nobody can buy without a checkout. If a later step has more visits than the one before it, an event was not recorded, and that day and device stay out of the funnel report.
+- **Product interest.** Views and carts come from web analytics and orders from the warehouse. They are not linked visit by visit, so they compare products and are not an exact conversion rate.
+- **Weak product.** More views than the median product, and added to the cart less than half as often.
 - **Day.** Reports use the day in Riyadh. The source dates are in UTC.
 
 ## 5. Checks
@@ -134,7 +139,8 @@ Errors:
 - the order status does not match its events;
 - an order that was delivered, returned or cancelled is open again;
 - ad spend differs from its source, or has an unknown currency;
-- an order is in no channel, or in more than one.
+- an order is in no channel, or in more than one;
+- visits, product views or carts differ from their source.
 
 Warnings:
 
@@ -143,6 +149,9 @@ Warnings:
 - a product was sold and its cost is not known;
 - a paid order has a campaign with no spend;
 - web analytics has a purchase that is not in the orders;
+- a day has a funnel step that was not recorded;
+- two analytics reports show different purchases for one day;
+- a viewed product is not in the catalogue;
 - a changed order has waited for more than an hour;
 - an open order has had no news for 10 days, which can mean a lost webhook event.
 
@@ -156,7 +165,8 @@ Every run and every check result is saved in the `monitoring` schema.
 4. Staging, warehouse and checks
 5. Report and README
 6. Purchases from web analytics, ad spend and product cost
-7. Product views, cart, checkout and stock (next)
+7. Funnel and product views
+8. Stock (next)
 
 ## Not included
 

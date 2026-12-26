@@ -10,6 +10,8 @@ STEPS = [
     ("extract.run", "shop"),
     ("extract.run", "shipping"),
     ("extract.run", "web"),
+    ("extract.run", "funnel"),
+    ("extract.run", "items"),
     ("extract.run", "ads"),
     ("extract.erp",),
     ("webhook.worker",),

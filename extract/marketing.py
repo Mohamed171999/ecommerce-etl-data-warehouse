@@ -1,6 +1,6 @@
-"""Read web analytics purchases and ad spend, one day at a time.
+"""Read web analytics reports and ad spend, one day at a time.
 
-Both sources correct recent days, so a day that is pulled again replaces what was saved.
+These sources correct recent days, so a day that is pulled again replaces what was saved.
 """
 
 import csv
@@ -15,10 +15,11 @@ ADS_HEADERS = {"Authorization": f"Bearer {os.getenv('ADS_TOKEN', 'demo-ads-token
 PAGE_SIZE = 100
 
 
-def pull_web_day(day):
+def pull_web_day(report, day):
+    """report is transactions, funnel or items."""
     rows = []
     while True:
-        page = call("GET", f"{STORE}/analytics/transactions", headers=WEB_HEADERS,
+        page = call("GET", f"{STORE}/analytics/{report}", headers=WEB_HEADERS,
                     params={"date": day.isoformat(), "limit": PAGE_SIZE, "offset": len(rows)})
         rows += page["rows"]
         if len(rows) >= page["total"]:
@@ -44,6 +45,16 @@ def save_web(connection, rows):
         INSERT INTO raw_web.transactions VALUES (
             %(date)s, %(transactionId)s, %(deviceCategory)s, %(sessionSource)s, %(sessionMedium)s,
             %(sessionCampaignName)s, %(purchaseRevenue)s, %(currencyCode)s)""", rows)
+
+
+def save_funnel(connection, rows):
+    replace_days(connection, "raw_web.funnel", """
+        INSERT INTO raw_web.funnel VALUES (%(date)s, %(deviceCategory)s, %(eventName)s, %(sessions)s)""", rows)
+
+
+def save_items(connection, rows):
+    replace_days(connection, "raw_web.items", """
+        INSERT INTO raw_web.items VALUES (%(date)s, %(itemId)s, %(itemsViewed)s, %(itemsAddedToCart)s)""", rows)
 
 
 def save_ads(connection, rows):

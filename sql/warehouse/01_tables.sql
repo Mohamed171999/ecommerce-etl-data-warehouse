@@ -99,6 +99,28 @@ CREATE TABLE IF NOT EXISTS dwh.fact_web_transactions (
     campaign       text NOT NULL
 );
 
+-- One row is a device on one day, with the visits that reached each step.
+CREATE TABLE IF NOT EXISTS dwh.fact_web_funnel (
+    date        date NOT NULL REFERENCES dwh.dim_date,
+    device      text NOT NULL,
+    visits      integer NOT NULL,
+    viewed      integer NOT NULL,      -- saw a product
+    added       integer NOT NULL,      -- added to the cart
+    checkout    integer NOT NULL,
+    purchased   integer NOT NULL,
+    is_complete boolean NOT NULL,      -- false when a step was not recorded
+    PRIMARY KEY (date, device)
+);
+
+-- One row is a product on one day.
+CREATE TABLE IF NOT EXISTS dwh.fact_web_items (
+    date          date NOT NULL REFERENCES dwh.dim_date,
+    product_id    text NOT NULL,
+    views         integer NOT NULL,
+    added_to_cart integer NOT NULL,
+    PRIMARY KEY (date, product_id)
+);
+
 -- One row is a campaign on one day.
 CREATE TABLE IF NOT EXISTS dwh.fact_ad_spend (
     date           date NOT NULL REFERENCES dwh.dim_date,

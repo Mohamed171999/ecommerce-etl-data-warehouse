@@ -16,7 +16,8 @@ def report(database, test_database, shop, monkeypatch):
     monkeypatch.setattr(run, "TODAY", date(2026, 10, 2))
     assert run.run(database, "shop") and run.run(database, "shipping") and worker.process_pending(database)
     store_erp.fill(database)
-    assert run.run(database, "web") and run.run(database, "ads") and erp.copy_costs(database, test_database)
+    assert all(run.run(database, source) for source in ("web", "funnel", "items", "ads"))
+    assert erp.copy_costs(database, test_database)
     assert build(database)
     return read_report(database), database
 
@@ -38,6 +39,11 @@ def test_report_numbers_agree(report):
     assert sum(row["orders"] for row in data["campaigns"]) == orders
     net_sales = database.execute(f"SELECT SUM(net_sales) {settled}", (data["settled_day"],)).fetchone()[0]
     assert sum(row["net_sales"] for row in data["campaigns"]) == pytest.approx(float(net_sales), abs=1)
+
+    for device in data["funnel"]:
+        steps = [device[step] for step in ("visits", "viewed", "added", "checkout", "purchased")]
+        assert steps == sorted(steps, reverse=True) and steps[-1] > 0
+    assert len(data["products"]) == database.execute("SELECT COUNT(*) FROM dwh.dim_products").fetchone()[0]
 
     # Only full weeks are shown, and only old weeks are called final.
     assert len(data["weeks"]) == (date.fromisoformat(data["last_day"]) - date(2026, 9, 1)).days // 7 + (

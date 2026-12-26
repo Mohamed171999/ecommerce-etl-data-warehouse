@@ -3,7 +3,7 @@
 They misbehave on purpose, the way real ones do:
 - the shop API answers 429 (too many requests) to every 7th call;
 - the shipping token expires after one minute, then calls answer 401;
-- the ads report of the current day is not complete until the day ends;
+- the daily reports of the current day are not complete until the day ends;
 - /demo/fail-day makes one day fail until it is cleared.
 
 When the store's clock moves, every new status is sent to the webhook.
@@ -153,17 +153,42 @@ def create_app(token_seconds=60, busy_every=7, webhook_url=None):
             for number in map(str, order_ids) if number in store["events"]
         ])
 
+    def finished(day):
+        """The part of the day in Riyadh that has passed, from 0 to 1."""
+        return max(0, min((state["now"] + RIYADH - day).total_seconds() / 86400, 1))
+
+    def analytics_page(find):
+        """One page of a daily analytics report."""
+        if bearer() != ANALYTICS_TOKEN:
+            abort(401, "wrong or missing token")
+        day = read_date(request.args.get("date"), "date")
+        limit = read_number("limit", 100, 1, 100)
+        offset = read_number("offset", 0, 0, 10**9)
+        found = find(day, iso(day)[:10])
+        return jsonify(total=len(found), rows=found[offset:offset + limit])
+
+    def so_far(report, day, date):
+        """The rows of one day. The counts of the current day are not complete."""
+        part = finished(day)
+        return [{key: round(value * part) if isinstance(value, int) else value for key, value in row.items()}
+                for row in store[report] if row["date"] == date and part > 0]
+
+    @app.get("/analytics/funnel")
+    def web_funnel():
+        """Visits that reached each step on one day, by device."""
+        return analytics_page(lambda day, date: so_far("web_funnel", day, date))
+
+    @app.get("/analytics/items")
+    def web_items():
+        """Product views and additions to the cart on one day."""
+        return analytics_page(lambda day, date: so_far("web_items", day, date))
+
     @app.get("/analytics/transactions")
     def web_transactions():
         """Purchases of one day in Riyadh, as web analytics saw them."""
-        if bearer() != ANALYTICS_TOKEN:
-            abort(401, "wrong or missing token")
-        day = iso(read_date(request.args.get("date"), "date"))[:10]
-        limit = read_number("limit", 100, 1, 100)
-        offset = read_number("offset", 0, 0, 10**9)
-        found = [{key: value for key, value in row.items() if key != "at"}
-                 for row in store["web_transactions"] if row["date"] == day and row["at"] < state["now"]]
-        return jsonify(total=len(found), rows=found[offset:offset + limit])
+        return analytics_page(lambda day, date: [
+            {key: value for key, value in row.items() if key != "at"}
+            for row in store["web_transactions"] if row["date"] == date and row["at"] < state["now"]])
 
     @app.get("/ads/report")
     def ads_report():
@@ -171,16 +196,16 @@ def create_app(token_seconds=60, busy_every=7, webhook_url=None):
         if bearer() != ADS_TOKEN:
             abort(401, "wrong or missing token")
         day = read_date(request.args.get("date"), "date")
-        finished = min((state["now"] + RIYADH - day).total_seconds() / 86400, 1)  # part of the day that has passed
+        part = finished(day)
         text = io.StringIO()
         writer = csv.DictWriter(text, list(store["ad_reports"][0]), lineterminator="\n")
         writer.writeheader()
         for row in store["ad_reports"]:
-            if row["date"] == iso(day)[:10] and finished > 0:
-                writer.writerow({**row, "spend": round(row["spend"] * finished, 2),
-                                 "purchase_value": round(row["purchase_value"] * finished, 2),
-                                 "impressions": round(row["impressions"] * finished),
-                                 "clicks": round(row["clicks"] * finished)})
+            if row["date"] == iso(day)[:10] and part > 0:
+                writer.writerow({**row, "spend": round(row["spend"] * part, 2),
+                                 "purchase_value": round(row["purchase_value"] * part, 2),
+                                 "impressions": round(row["impressions"] * part),
+                                 "clicks": round(row["clicks"] * part)})
         return Response(text.getvalue(), mimetype="text/csv")
 
     @app.post("/demo/fail-day")

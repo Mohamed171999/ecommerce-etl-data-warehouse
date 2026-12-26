@@ -163,6 +163,7 @@ BREAK = {
     "every order is in one channel": """
         CREATE OR REPLACE VIEW dwh.order_channels AS
         SELECT order_no, 'Direct' AS channel FROM dwh.fact_orders UNION ALL SELECT order_no, 'Other' FROM dwh.fact_orders""",
+    "visits and product views match the source": "INSERT INTO raw_web.items VALUES ('2026-09-03', 'P001', 5, 1)",
 }
 
 

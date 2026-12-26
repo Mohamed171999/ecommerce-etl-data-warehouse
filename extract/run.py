@@ -1,8 +1,10 @@
-"""Pull orders, web purchases and ad spend into the raw layer, one day at a time, oldest first.
+"""Pull orders, web analytics and ad spend into the raw layer, one day at a time, oldest first.
 
 python -m extract.run shop                                          normal run
 python -m extract.run shipping
 python -m extract.run web
+python -m extract.run funnel
+python -m extract.run items
 python -m extract.run ads
 python -m extract.run shop --from 2026-11-05 --to 2026-11-05        forced update
 """
@@ -10,6 +12,7 @@ python -m extract.run shop --from 2026-11-05 --to 2026-11-05        forced updat
 import argparse
 import os
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 
 import psycopg
@@ -28,7 +31,9 @@ TODAY = date.fromisoformat(os.getenv("PIPELINE_TODAY", "2026-11-30"))
 SOURCES = {
     "shop": ("raw_shop.orders", "creation_date AT TIME ZONE 'UTC'", one_day.pull_day, save_orders.save_orders),
     "shipping": ("raw_shipping.orders", "order_date AT TIME ZONE 'UTC'", shipping.pull_day, save_shipping.save_orders),
-    "web": ("raw_web.transactions", "date", marketing.pull_web_day, marketing.save_web),
+    "web": ("raw_web.transactions", "date", partial(marketing.pull_web_day, "transactions"), marketing.save_web),
+    "funnel": ("raw_web.funnel", "date", partial(marketing.pull_web_day, "funnel"), marketing.save_funnel),
+    "items": ("raw_web.items", "date", partial(marketing.pull_web_day, "items"), marketing.save_items),
     "ads": ("raw_ads.daily_spend", "date", marketing.pull_ads_day, marketing.save_ads),
 }
 

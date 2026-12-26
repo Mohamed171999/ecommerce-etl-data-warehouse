@@ -37,3 +37,21 @@ CREATE TABLE IF NOT EXISTS raw_erp.product_costs (
     unit_cost  numeric(12, 2) NOT NULL,   -- without VAT
     PRIMARY KEY (product_id, valid_from)
 );
+
+-- One row is a step of the visit, on one day and device.
+CREATE TABLE IF NOT EXISTS raw_web.funnel (
+    date     date NOT NULL,
+    device   text NOT NULL,
+    event    text NOT NULL,
+    sessions integer NOT NULL,      -- visits that had this event
+    PRIMARY KEY (date, device, event)
+);
+
+-- One row is a product number on one day, written as analytics received it.
+CREATE TABLE IF NOT EXISTS raw_web.items (
+    date          date NOT NULL,
+    item_id       text NOT NULL,
+    views         integer NOT NULL,
+    added_to_cart integer NOT NULL,
+    PRIMARY KEY (date, item_id)
+);
