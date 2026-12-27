@@ -4,14 +4,7 @@ An online store keeps its orders, deliveries, web visits, ads and product costs 
 
 **[Open the project page](https://mohamed171999.github.io/ecommerce-etl-data-warehouse/)** | [Design and business rules](docs/DESIGN.md)
 
-```
-Shop API ----------\
-Shipping API -------\
-Shipping webhook ----\
-Web analytics API ----> raw -> staging -> warehouse -> checks -> exports -> business analyses
-Ads reports (CSV) ---/
-ERP database -------/
-```
+[![Six inputs go through raw, staging, warehouse, checks and exports to the CRO and profit projects](docs/pipeline.svg)](https://mohamed171999.github.io/ecommerce-etl-data-warehouse/)
 
 ## The seven steps
 
